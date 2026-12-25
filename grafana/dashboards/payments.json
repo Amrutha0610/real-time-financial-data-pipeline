@@ -1,0 +1,72 @@
+{
+  "uid": "payments",
+  "title": "Payment stream",
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "10s",
+  "time": { "from": "2025-06-02T11:55:00Z", "to": "2025-06-02T12:35:00Z" },
+  "timezone": "utc",
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Payments stored",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "options": { "graphMode": "none", "colorMode": "none" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT count(*) AS payments FROM transactions WHERE $__timeFilter(event_time)" }]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Fraud incidents",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "options": { "graphMode": "none", "colorMode": "none" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT count(*) AS incidents FROM alert_incidents WHERE $__timeFilter(started_at)" }]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Rejected, all time",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "options": { "graphMode": "none", "colorMode": "none" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT count(*) AS messages FROM rejected_events" }]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Late, all time",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "options": { "graphMode": "none", "colorMode": "none" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT coalesce(sum(missing_from_totals), 0) AS events FROM late_events" }]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Amount per minute by category",
+      "gridPos": { "x": 0, "y": 4, "w": 16, "h": 9 },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "custom": { "lineWidth": 2, "fillOpacity": 0 } }, "overrides": [] },
+      "transformations": [{ "id": "renameByRegex", "options": { "regex": "^total_amount (.*)$", "renamePattern": "$1" } }],
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true,
+        "rawSql": "SELECT window_start AS time, category AS metric, total_amount FROM category_minutes WHERE $__timeFilter(window_start) ORDER BY 1, 2" }]
+    },
+    {
+      "id": 6, "type": "bargauge", "title": "Rejected messages by reason",
+      "gridPos": { "x": 16, "y": 4, "w": 8, "h": 9 },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "fieldConfig": { "defaults": { "min": 0, "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "orientation": "horizontal", "displayMode": "basic",
+        "reduceOptions": { "values": true, "calcs": [], "fields": "" } },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT reason, messages FROM rejection_reasons ORDER BY messages DESC, reason" }]
+    },
+    {
+      "id": 7, "type": "table", "title": "Fraud incidents",
+      "gridPos": { "x": 0, "y": 13, "w": 24, "h": 9 },
+      "fieldConfig": { "defaults": {}, "overrides": [
+        { "matcher": { "id": "byName", "options": "detail" }, "properties": [{ "id": "custom.width", "value": 340 }] }] },
+      "datasource": { "type": "postgres", "uid": "payments" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true,
+        "rawSql": "SELECT started_at, rule, account_id, detail, windows FROM alert_incidents WHERE $__timeFilter(started_at) ORDER BY started_at DESC" }]
+    }
+  ]
+}

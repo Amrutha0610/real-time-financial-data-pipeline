@@ -1,0 +1,7 @@
+# Exact versions used for the results in the README (Python 3.12).
+confluent-kafka==2.16.2
+psycopg==3.3.11
+psycopg-binary==3.3.11
+py4j==0.10.9.9
+pyspark==3.5.10
+typing_extensions==4.16.0

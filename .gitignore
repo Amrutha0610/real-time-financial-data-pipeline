@@ -1,0 +1,17 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Generated data
+/data/
+spark-warehouse/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/

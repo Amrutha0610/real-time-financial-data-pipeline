@@ -1,0 +1,13 @@
+apiVersion: 1
+datasources:
+  - name: Payments
+    uid: payments
+    type: postgres
+    url: postgres:5432
+    user: dashboard
+    isDefault: true
+    jsonData:
+      database: payments
+      sslmode: disable # traffic stays inside the Compose network
+    secureJsonData:
+      password: $DASHBOARD_DB_PASSWORD

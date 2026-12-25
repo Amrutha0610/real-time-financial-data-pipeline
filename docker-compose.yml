@@ -1,0 +1,103 @@
+name: txstream
+
+x-app: &app
+  build: .
+  image: txstream:local
+  environment: &app-environment
+    KAFKA_BOOTSTRAP: kafka:9092
+    POSTGRES_HOST: postgres
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init_env.sh first}
+    SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-1g}
+    MAX_OFFSETS_PER_TRIGGER: ${MAX_OFFSETS_PER_TRIGGER:-5000}
+  depends_on:
+    kafka:
+      condition: service_started
+    postgres:
+      condition: service_healthy
+
+services:
+  kafka:
+    # GraalVM build of Kafka: small and fast to start. Intended for development, not production.
+    image: apache/kafka-native:4.3.2
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,HOST://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # The image runs as appuser, and this is a folder that user can write to.
+      KAFKA_LOG_DIRS: /home/appuser/data
+    volumes:
+      - kafka-data:/home/appuser
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17.12
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: txstream
+      POSTGRES_DB: payments
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init_env.sh first}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?Run scripts/init_env.sh first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./sql/dashboard_role.sh:/docker-entrypoint-initdb.d/02_dashboard_role.sh:ro
+      - ./sql/reports.sql:/reports.sql:ro
+    healthcheck:
+      # -h makes it wait for the real server, not the temporary one that runs the init scripts.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "txstream", "-d", "payments"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  stream:
+    <<: *app
+    command: run
+    mem_limit: 1536m
+    volumes:
+      - checkpoints:/checkpoints
+    # After a crash or a long outage, start again and continue from the checkpoint.
+    restart: unless-stopped
+
+  # Used through "docker compose run", for example: docker compose run --rm tools generate
+  tools:
+    <<: *app
+    profiles: [tools]
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:13.0.16
+    profiles: [dashboard]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run scripts/init_env.sh first}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/payments.json
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?Run scripts/init_env.sh first}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  kafka-data:
+  postgres-data:
+  checkpoints:
